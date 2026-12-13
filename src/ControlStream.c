@@ -155,6 +155,10 @@ static PPLT_CRYPTO_CONTEXT decryptionCtx;
 #define IDX_SET_MOTION_EVENT 10
 #define IDX_SET_RGB_LED 11
 #define IDX_DS_ADAPTIVE_TRIGGERS 12
+#define IDX_DYNAMIC_PARAM_CHANGE 13 // moonlight-fixed
+
+// moonlight-fixed: 0x5506 subtypes (same numbering as Foundation Sunshine / Moonlight V+)
+#define SS_DYNAMIC_PARAM_TYPE_BITRATE 2
 
 #define CONTROL_STREAM_TIMEOUT_SEC 10
 #define CONTROL_STREAM_LINGER_TIMEOUT_SEC 2
@@ -173,6 +177,7 @@ static const short packetTypesGen3[] = {
     -1,     // Set motion event (unused)
     -1,     // Set RGB LED (unused)
     -1,     // Set Adaptive Triggers (unused)
+    -1,     // Dynamic parameter change (unused)
 };
 static const short packetTypesGen4[] = {
     0x0606, // Request IDR frame
@@ -188,6 +193,7 @@ static const short packetTypesGen4[] = {
     -1,     // Set motion event (unused)
     -1,     // Set RGB LED (unused)
     -1,     // Set Adaptive Triggers (unused)
+    -1,     // Dynamic parameter change (unused)
 };
 static const short packetTypesGen5[] = {
     0x0305, // Start A
@@ -203,6 +209,7 @@ static const short packetTypesGen5[] = {
     -1,     // Set motion event (unused)
     -1,     // Set RGB LED (unused)
     -1,     // Set Adaptive Triggers (unused)
+    -1,     // Dynamic parameter change (unused)
 };
 static const short packetTypesGen7[] = {
     0x0305, // Start A
@@ -218,6 +225,7 @@ static const short packetTypesGen7[] = {
     -1,     // Set motion event (unused)
     -1,     // Set RGB LED (unused)
     -1,     // Set Adaptive Triggers (unused)
+    -1,     // Dynamic parameter change (unused)
 };
 static const short packetTypesGen7Enc[] = {
     0x0302, // Request IDR frame
@@ -233,6 +241,7 @@ static const short packetTypesGen7Enc[] = {
     0x5501, // Set motion event (Sunshine protocol extension)
     0x5502, // Set RGB LED (Sunshine protocol extension)
     0x5503, // Set Adaptive Triggers (Sunshine protocol extension)
+    0x5506, // Dynamic parameter change (moonlight-fixed / Sunshine fork extension)
 };
 
 static const char requestIdrFrameGen3[] = { 0, 0 };
@@ -2320,4 +2329,27 @@ bool LiGetHdrMetadata(PSS_HDR_METADATA metadata) {
     PltUnlockMutex(&hdrMutex);
 
     return true;
+}
+
+// moonlight-fixed: ask the host to change the video bitrate mid-stream (0x5506 dynamic
+// parameter change, subtype 2 = bitrate in kbps). Only our Sunshine fork (and Foundation
+// Sunshine) understand it; stock Sunshine ignores unknown control messages.
+int LiSendStreamBitrate(int kbps) {
+    uint32_t payload[2];
+
+    if (kbps < 500 || kbps > 800000) {
+        return -1;
+    }
+    if (!IS_SUNSHINE() || !encryptedControlStream || AppVersionQuad[0] < 5 ||
+            packetTypes == NULL || packetTypes[IDX_DYNAMIC_PARAM_CHANGE] == -1) {
+        return -2;
+    }
+    if (stopping || peer == NULL) {
+        return -3;
+    }
+
+    payload[0] = LE32((uint32_t)SS_DYNAMIC_PARAM_TYPE_BITRATE);
+    payload[1] = LE32((uint32_t)kbps);
+    return sendMessageAndForget(packetTypes[IDX_DYNAMIC_PARAM_CHANGE], sizeof(payload), payload,
+                                CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_RELIABLE, false) ? 0 : -4;
 }

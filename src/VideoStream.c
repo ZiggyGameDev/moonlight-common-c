@@ -32,7 +32,17 @@ static bool receivedFullFrame;
 // much kernel memory with larger packet sizes. It also
 // can smooth over transient pauses in network traffic
 // and subsequent packet/frame bursts that follow.
-#define RTP_RECV_PACKETS_BUFFERED 2048
+//
+// moonlight-fixed: doubled (as Moonlight V+ does) so the burst that arrives right after a
+// Wi-Fi stall doesn't overflow the socket buffer and turn a freeze into lost frames too.
+#define RTP_RECV_PACKETS_BUFFERED 4096
+
+// moonlight-fixed: Sunshine always sends at least framerate/2 frames per second (it repeats
+// the last frame on a still screen), so this long without a single video packet mid-stream
+// means the video path is dead (host encoder wedged, network gone one-way). End the stream
+// with ML_ERROR_NO_VIDEO_TRAFFIC so the client can reconnect, instead of a frozen picture
+// that lasts until the control stream also times out (or forever, if input still flows).
+#define MID_STREAM_VIDEO_TIMEOUT_SEC 10
 
 // Initialize the video stream
 void initializeVideoStream(void) {
@@ -90,6 +100,7 @@ static void VideoReceiveThreadProc(void* context) {
     int queueStatus;
     bool useSelect;
     int waitingForVideoMs;
+    int silentMs; // moonlight-fixed: time since the last video packet, after the first one
     bool encrypted;
 
     encrypted = !!(EncryptionFeaturesEnabled & SS_ENC_VIDEO);
@@ -122,6 +133,7 @@ static void VideoReceiveThreadProc(void* context) {
     }
 
     waitingForVideoMs = 0;
+    silentMs = 0;
     while (!PltIsThreadInterrupted(&receiveThread)) {
         PRTP_PACKET packet;
 
@@ -156,10 +168,20 @@ static void VideoReceiveThreadProc(void* context) {
                     break;
                 }
             }
+            else {
+                silentMs += UDP_RECV_POLL_TIMEOUT_MS;
+                if (silentMs >= MID_STREAM_VIDEO_TIMEOUT_SEC * 1000) {
+                    Limelog("Terminating connection: no video packets for %d ms mid-stream\n", silentMs);
+                    ListenerCallbacks.connectionTerminated(ML_ERROR_NO_VIDEO_TRAFFIC);
+                    break;
+                }
+            }
 
             // Receive timed out; try again
             continue;
         }
+
+        silentMs = 0;
 
         if (!atomic_exchange_explicit(&receivedDataFromPeer, true, memory_order_relaxed)) {
             Limelog("Received first video packet after %d ms\n", waitingForVideoMs);

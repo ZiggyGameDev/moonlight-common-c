@@ -347,6 +347,16 @@ static int reconstructFrame(PRTP_VIDEO_QUEUE queue) {
     }
 
 cleanup_packets:
+    ;
+    // moonlight-fixed (from Moonlight V+): don't dereference a NULL pending list head below;
+    // seen in the wild as a crash in RtpvAddPacket. Skip the recovered packets instead.
+    PRTPV_QUEUE_ENTRY headEntryForRecovery = queue->pendingFecBlockList.head;
+    if (ret == 0 && headEntryForRecovery == NULL) {
+        Limelog("FEC recovery skipped: pendingFecBlockList.head is NULL (frame %u)\n",
+                queue->currentFrameNumber);
+        ret = -5;
+    }
+
     for (i = 0; i < totalPackets; i++) {
         if (marks[i]) {
             // Only submit frame data, not FEC packets
@@ -354,9 +364,9 @@ cleanup_packets:
                 PRTPV_QUEUE_ENTRY queueEntry = (PRTPV_QUEUE_ENTRY)&packets[i][receiveSize];
                 PRTP_PACKET rtpPacket = (PRTP_PACKET) packets[i];
                 rtpPacket->sequenceNumber = U16(i + queue->bufferLowestSequenceNumber);
-                rtpPacket->header = queue->pendingFecBlockList.head->packet->header;
-                rtpPacket->timestamp = queue->pendingFecBlockList.head->packet->timestamp;
-                rtpPacket->ssrc = queue->pendingFecBlockList.head->packet->ssrc;
+                rtpPacket->header = headEntryForRecovery->packet->header;
+                rtpPacket->timestamp = headEntryForRecovery->packet->timestamp;
+                rtpPacket->ssrc = headEntryForRecovery->packet->ssrc;
 
                 int dataOffset = sizeof(*rtpPacket);
                 if (rtpPacket->header & FLAG_EXTENSION) {

@@ -1030,6 +1030,10 @@ bool LiGetHdrMetadata(PSS_HDR_METADATA metadata);
 // frame, just that an IDR frame will arrive soon.
 void LiRequestIdrFrame(void);
 
+// moonlight-fixed: ask the host to change the video bitrate mid-stream (kbps, 500-800000).
+// Needs our Sunshine fork; returns 0 if the request was queued, < 0 if it couldn't be sent.
+int LiSendStreamBitrate(int kbps);
+
 // This function returns any extended feature flags supported by the host.
 #define LI_FF_PEN_TOUCH_EVENTS        0x01 // LiSendTouchEvent()/LiSendPenEvent() supported
 #define LI_FF_CONTROLLER_TOUCH_EVENTS 0x02 // LiSendControllerTouchEvent() supported
