@@ -19,6 +19,7 @@ DECODER_RENDERER_CALLBACKS VideoCallbacks;
 AUDIO_RENDERER_CALLBACKS AudioCallbacks;
 int NegotiatedVideoFormat;
 atomic_bool ConnectionInterrupted;
+bool AbortiveStop;
 bool HighQualitySurroundSupported;
 bool HighQualitySurroundEnabled;
 OPUS_MULTISTREAM_CONFIGURATION NormalQualityOpusConfig;
@@ -64,6 +65,15 @@ const char* LiGetStageName(int stage) {
 void LiInterruptConnection(void) {
     // Signal anyone waiting on the global interrupted flag
     ConnectionInterrupted = true;
+}
+
+// moonlight-fixed: stop a connection that is known to be dead (laptop slept, network gone)
+// without lingering up to CONTROL_STREAM_LINGER_TIMEOUT_SEC for the host to ack the ENet
+// disconnect, which it never will. Saves ~2 s before an in-window reconnect can start.
+void LiStopConnectionAbortive(void) {
+    AbortiveStop = true;
+    LiStopConnection();
+    AbortiveStop = false;
 }
 
 // Stop the connection by undoing the step at the current stage and those before it

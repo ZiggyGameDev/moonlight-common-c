@@ -1900,7 +1900,13 @@ int stopControlStream(void) {
     if (peer != NULL) {
         // Gracefully disconnect to ensure the remote host receives all of our final
         // outbound traffic, including any key up events that might be sent.
-        gracefullyDisconnectEnetPeer(client, peer, CONTROL_STREAM_LINGER_TIMEOUT_SEC * 1000);
+        if (AbortiveStop) {
+            // moonlight-fixed: the connection is dead; just send the disconnect and go
+            enet_peer_disconnect_now(peer, 0);
+        }
+        else {
+            gracefullyDisconnectEnetPeer(client, peer, CONTROL_STREAM_LINGER_TIMEOUT_SEC * 1000);
+        }
         peer = NULL;
     }
     if (client != NULL) {

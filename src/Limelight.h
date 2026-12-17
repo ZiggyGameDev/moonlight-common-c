@@ -575,6 +575,10 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
 // This function stops streaming. This function is not thread-safe.
 void LiStopConnection(void);
 
+// moonlight-fixed: like LiStopConnection(), but for a connection known to be dead: does not
+// wait for the host to acknowledge the control stream disconnect.
+void LiStopConnectionAbortive(void);
+
 // This function interrupts a pending LiStartConnection() call. This interruption happens asynchronously
 // so it is not safe to start another connection before the first LiStartConnection() call returns.
 void LiInterruptConnection(void);
